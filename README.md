@@ -2,9 +2,15 @@
 
 URL Cleaner automatically removes tracking parameters when you open or copy links in Chrome and Brave.
 
-**The default rules work right away.** Want to customize them? The instructions and examples sit right beside the editor, so there's nothing to memorize.
-
 ![URL Cleaner settings with editable rules on the left and a built-in guide on the right](screenshot.png)
+
+## Install in Chrome or Chromium-based browsers
+
+1. [Download the ZIP](https://github.com/anna-filou/url-cleaner/archive/refs/heads/main.zip) and unzip it somewhere you can keep the folder.
+2. Enter `chrome://extensions/` in Chrome’s address bar or `brave://extensions/` in Brave’s.
+3. Turn on **Developer mode**, click **Load unpacked**, and select the extracted `url-cleaner-main` folder containing `manifest.json`.
+
+**The default rules work right away.** Click the extension icon to customize them or try the [example rules](rules.txt). Instructions sit right beside the editor, so there's nothing to memorize.
 
 ## Before and after
 
@@ -23,13 +29,5 @@ URL Cleaner automatically removes tracking parameters when you open or copy link
 | After | `https://www.amazon.co.jp/s?k=coffee+grinder` |
 
 Both examples use the default rules. URL Cleaner also leaves recognized login and OAuth links untouched.
-
-## Install
-
-1. [Download the ZIP](https://github.com/anna-filou/url-cleaner/archive/refs/heads/main.zip) and unzip it, or clone this repository.
-2. Open `chrome://extensions/` or `brave://extensions/` and enable **Developer mode**.
-3. Click **Load unpacked** and select the folder containing `manifest.json`.
-
-You're ready to go. Click the extension icon anytime to edit your rules or try the [example list](rules.txt).
 
 [Upgrading from version 1](GUIDE.md#upgrading-from-version-1) · [Rule reference and troubleshooting](GUIDE.md)
