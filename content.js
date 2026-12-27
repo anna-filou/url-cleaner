@@ -1,71 +1,63 @@
-// Intercept clipboard write operations to clean URLs
-// This script runs in an isolated world, so we need to inject into the page context
+// Runs in the extension's isolated world. A copy event has to be changed
+// before it returns, so keep settings ready but compile only on a URL copy.
+(() => {
+  let settings;
 
-// Set up message channel for communication between page context and content script
-window.addEventListener('message', async (event) => {
-  // Only accept messages from the page itself
-  if (event.source !== window) return;
-  
-  if (event.data.type === 'URL_CLEANER_CLEAN') {
-    const cleaned = await cleanText(event.data.text);
-    window.postMessage({ type: 'URL_CLEANER_CLEANED', id: event.data.id, cleaned: cleaned }, '*');
+  function refresh() {
+    chrome.storage.sync.get(['rules', 'rulesV2', 'debug']).then(value => {
+      settings = { text: readRules(value), debug: value.debug };
+    }).catch(() => { settings = undefined; });
   }
-}, false);
-
-// Inject script file into page context to override clipboard methods
-// Using a separate file to avoid CSP violations with inline scripts
-const script = document.createElement('script');
-script.src = chrome.runtime.getURL('inject.js');
-script.onload = function() {
-  this.remove();
-};
-(document.head || document.documentElement).appendChild(script);
-
-// Helper function to clean text (extract and clean URLs)
-async function cleanText(text) {
-  if (!text || typeof text !== 'string') {
-    return text;
-  }
-
-  // Check if the entire text is a URL
-  try {
-    new URL(text);
-    // It's a valid URL, clean it
-    const cleaned = await sendCleanRequest(text);
-    return cleaned || text;
-  } catch (e) {
-    // Not a valid URL, check if it contains URLs
-    const urlRegex = /https?:\/\/[^\s]+/g;
-    const urls = text.match(urlRegex);
-    
-    if (urls && urls.length > 0) {
-      let cleanedText = text;
-      for (const url of urls) {
-        const cleaned = await sendCleanRequest(url);
-        if (cleaned && cleaned !== url) {
-          cleanedText = cleanedText.replace(url, cleaned);
-        }
-      }
-      return cleanedText;
-    }
-  }
-
-  return text;
-}
-
-// Send URL to background script for cleaning
-function sendCleanRequest(url) {
-  return new Promise((resolve) => {
-    chrome.runtime.sendMessage(
-      { action: 'cleanURL', url: url },
-      (response) => {
-        if (chrome.runtime.lastError) {
-          resolve(url); // Return original if error
-        } else {
-          resolve(response?.cleanedURL || url);
-        }
-      }
-    );
+  refresh();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && (changes.rules || changes.rulesV2 || changes.debug)) refresh();
   });
-}
 
+  function cleanSelection(text) {
+    let rules;
+    return text.replace(/https?:\/\/[^\s]+/gi, url => {
+      if (!url.includes('?') && !url.includes('#')) return url;
+      rules ??= parseRules(settings.text);
+      return cleanURL(url, rules, settings.debug ? removal => {
+        chrome.runtime.sendMessage({ action: 'logRemoval', removal }).catch(() => {});
+      } : null);
+    });
+  }
+
+  window.addEventListener('copy', event => {
+    if (!event.isTrusted || event.defaultPrevented || !event.clipboardData ||
+        !settings || !chrome.runtime.id) return;
+    const field = event.target;
+    let text;
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      if (field.type === 'password' || field.selectionStart == null) return;
+      text = field.value.slice(field.selectionStart, field.selectionEnd);
+    } else {
+      text = window.getSelection()?.toString();
+    }
+    if (!text) return;
+    const cleaned = cleanSelection(text);
+    if (cleaned === text) return;
+    event.clipboardData.setData('text/plain', cleaned);
+    event.preventDefault();
+  });
+
+  // Connect once at document_start. No copied text travels on window messages.
+  window.addEventListener('url-cleaner-connect', event => {
+    const port = event.ports?.[0];
+    if (!port) return;
+    port.onmessage = async ({ data }) => {
+      const { id, url } = data || {};
+      if (!Number.isSafeInteger(id) || typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url)) return;
+      let result = url;
+      try {
+        const response = await chrome.runtime.sendMessage({ action: 'cleanURL', url });
+        result = response.cleanedURL;
+      } catch {
+        // An extension reload can invalidate a page's isolated context.
+      }
+      port.postMessage({ id, url: result });
+    };
+    event.preventDefault();
+  }, { once: true });
+})();

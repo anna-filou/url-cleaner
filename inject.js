@@ -1,97 +1,75 @@
-// This script runs in the page context (not isolated world)
-// It intercepts clipboard operations and communicates with the content script
+// Page-owned copy buttons use the page's Clipboard API. Keep the original
+// permission checks, and leave the browser's own copy command alone.
+(() => {
+  const clipboard = navigator.clipboard;
+  if (!clipboard) return;
+  const { port1, port2 } = new MessageChannel();
+  const connect = new MessageEvent('url-cleaner-connect', { ports: [port2], cancelable: true });
+  if (window.dispatchEvent(connect)) return;
 
-(function() {
-  // Helper to clean text via message passing
-  function cleanTextViaMessage(text) {
-    return new Promise((resolve) => {
-      const id = Math.random().toString(36);
-      const timeout = setTimeout(() => {
-        window.removeEventListener('message', handler);
-        resolve(text); // Return original on timeout
-      }, 5000);
-      
-      const handler = (event) => {
-        if (event.data.type === 'URL_CLEANER_CLEANED' && event.data.id === id) {
-          clearTimeout(timeout);
-          window.removeEventListener('message', handler);
-          resolve(event.data.cleaned);
-        }
-      };
-      window.addEventListener('message', handler);
-      window.postMessage({ type: 'URL_CLEANER_CLEAN', id: id, text: text }, '*');
-    });
-  }
+  let nextId = 0;
+  const pending = new Map();
+  port1.onmessage = ({ data }) => {
+    const finish = pending.get(data.id);
+    if (finish) finish(data.url);
+  };
 
-  // Override navigator.clipboard.writeText using Object.defineProperty
-  if (navigator.clipboard) {
-    const originalWriteText = navigator.clipboard.writeText;
-    Object.defineProperty(navigator.clipboard, 'writeText', {
-      value: async function(text) {
-        const cleanedText = await cleanTextViaMessage(text);
-        return originalWriteText.call(navigator.clipboard, cleanedText);
-      },
-      writable: true,
-      configurable: true
-    });
-
-    // Override navigator.clipboard.write
-    const originalWrite = navigator.clipboard.write;
-    Object.defineProperty(navigator.clipboard, 'write', {
-      value: async function(data) {
-        if (data instanceof ClipboardItem) {
-          const textBlob = await data.getType('text/plain').catch(() => null);
-          if (textBlob) {
-            const text = await textBlob.text();
-            const cleanedText = await cleanTextViaMessage(text);
-            const cleanedBlob = new Blob([cleanedText], { type: 'text/plain' });
-            const cleanedItem = new ClipboardItem({ 'text/plain': cleanedBlob });
-            return originalWrite.call(navigator.clipboard, cleanedItem);
-          }
-        } else if (Array.isArray(data)) {
-          const cleanedItems = await Promise.all(
-            data.map(async (item) => {
-              if (item instanceof ClipboardItem) {
-                const textBlob = await item.getType('text/plain').catch(() => null);
-                if (textBlob) {
-                  const text = await textBlob.text();
-                  const cleanedText = await cleanTextViaMessage(text);
-                  const cleanedBlob = new Blob([cleanedText], { type: 'text/plain' });
-                  return new ClipboardItem({ 'text/plain': cleanedBlob });
-                }
-              }
-              return item;
-            })
-          );
-          return originalWrite.call(navigator.clipboard, cleanedItems);
-        }
-        return originalWrite.call(navigator.clipboard, data);
-      },
-      writable: true,
-      configurable: true
-    });
-  }
-
-  // Override document.execCommand('copy') - legacy API
-  document.addEventListener('copy', async (e) => {
-    const selection = window.getSelection().toString();
-    if (selection) {
-      const cleanedText = await cleanTextViaMessage(selection);
-      if (cleanedText !== selection) {
-        e.clipboardData.setData('text/plain', cleanedText);
-        e.preventDefault();
+  function cleanURL(url) {
+    return new Promise(resolve => {
+      const id = ++nextId;
+      const timer = setTimeout(() => finish(url), 5000);
+      function finish(result) {
+        clearTimeout(timer);
+        pending.delete(id);
+        resolve(typeof result === 'string' ? result : url);
       }
-    }
-  }, true);
+      pending.set(id, finish);
+      port1.postMessage({ id, url });
+    });
+  }
 
-  // Also intercept execCommand('copy') directly
-  const originalExecCommand = document.execCommand;
-  document.execCommand = function(command, showUI, value) {
-    if (command === 'copy') {
-      // Let the copy event handler deal with it
-      return originalExecCommand.apply(this, arguments);
+  async function cleanText(text) {
+    const parts = text.split(/(https?:\/\/[^\s]+)/gi);
+    // Keep prose local, including when several URLs share a paragraph.
+    for (let i = 1; i < parts.length; i += 2) {
+      if (/[?#]/.test(parts[i])) parts[i] = await cleanURL(parts[i]);
     }
-    return originalExecCommand.apply(this, arguments);
+    return parts.join('');
+  }
+
+  const writeText = clipboard.writeText;
+  if (writeText) clipboard.writeText = function(text) {
+    if (typeof text !== 'string' || !/https?:\/\/\S*[?#]/i.test(text)) {
+      return writeText.call(this, text);
+    }
+    return cleanText(text).then(cleaned => writeText.call(this, cleaned));
+  };
+
+  async function cleanItem(item) {
+    if (!item.types.includes('text/plain')) return item;
+    try {
+      const original = await item.getType('text/plain');
+      const text = await original.text();
+      const cleaned = await cleanText(text);
+      if (text === cleaned) return item;
+      const formats = {};
+      for (const type of item.types) {
+        formats[type] = type === 'text/plain'
+          ? new Blob([cleaned], { type: original.type || type })
+          : await item.getType(type);
+      }
+      return new ClipboardItem(formats, { presentationStyle: item.presentationStyle });
+    } catch {
+      return item;
+    }
+  }
+
+  const write = clipboard.write;
+  if (write && typeof ClipboardItem !== 'undefined') clipboard.write = function(data) {
+    const items = data instanceof ClipboardItem ? [data] : data;
+    if (!Array.isArray(items) || !items.every(item => item instanceof ClipboardItem)) {
+      return write.call(this, data);
+    }
+    return Promise.all(items.map(cleanItem)).then(cleaned => write.call(this, cleaned));
   };
 })();
-

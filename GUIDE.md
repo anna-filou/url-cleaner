@@ -43,6 +43,16 @@ Navigation and clipboard cleaning share the same checks. The cleaner skips recog
 
 To inspect removals, enable logging in options and apply changes. Open the browser's extensions page, enable developer mode and inspect URL Cleaner's service worker console. Reproduce the issue. Each removal shows the source, rule, section and field name. The cleaner omits URLs and field values. Logging is off by default.
 
+## Clipboard and site access
+
+URL Cleaner uses `webNavigation` to check top-level links and redirects, and `storage` to save your rules and logging preference. Navigating a tab with [tabs.update](https://developer.chrome.com/docs/extensions/reference/api/tabs) does not require the separate `tabs` permission.
+
+Automatic copy support uses browser-declared scripts on HTTP and HTTPS pages, including embedded frames with their own copy buttons. Local files are covered only if you enable file access. The browser may still show a broad site-access warning. Browser UI such as the address bar is outside the page.
+
+- When you copy a selection, the extension checks the selected text locally. If cleaning changes it, the selection is copied as plain text. The extension respects copy events already handled by the site.
+- For a site's own copy button, the extension checks outgoing plain text and sends only candidate links to its local service worker. Other clipboard formats, such as HTML and images, pass through unchanged. A rich-text editor may use the original HTML when pasting.
+- The extension never reads the system clipboard. It uses the page's existing write permissions. Link cleaning runs locally. The browser can sync settings across devices.
+
 ## Development
 
 Run `node --test` from the repository root to test the rule engine and service worker.

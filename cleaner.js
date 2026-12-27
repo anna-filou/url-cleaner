@@ -20,18 +20,28 @@ function readRules(storage) {
 
 // Only build the lookup table for lists containing a domain wildcard.
 let suffixes;
-function withoutPublicSuffix(hostname) {
+function hasSuffix(part) {
+  // A page selection needs a synchronous answer, usually just once. Avoid
+  // allocating a second ~7,000-entry index in each frame where a user copies.
+  if (typeof document !== 'undefined') {
+    return icannSuffixes.includes('\n' + part + '\n') ||
+      icannSuffixes.startsWith(part + '\n') || icannSuffixes.endsWith('\n' + part);
+  }
   if (!suffixes) {
     const data = typeof module === 'undefined' ? icannSuffixes : require('./suffixes.js');
     suffixes = new Set(data.split('\n'));
   }
+  return suffixes.has(part);
+}
+
+function withoutPublicSuffix(hostname) {
   // Scan longest first. An exception keeps the first label of the suffix.
   const labels = hostname.split('.');
   for (let i = 0; i < labels.length; i++) {
     const part = labels.slice(i).join('.');
-    if (suffixes.has('!' + part)) return labels.slice(0, i + 1).join('.');
-    if (suffixes.has(part)) return labels.slice(0, i).join('.');
-    if (i > 0 && suffixes.has('*.' + part)) return labels.slice(0, i - 1).join('.');
+    if (hasSuffix('!' + part)) return labels.slice(0, i + 1).join('.');
+    if (hasSuffix(part)) return labels.slice(0, i).join('.');
+    if (i > 0 && hasSuffix('*.' + part)) return labels.slice(0, i - 1).join('.');
   }
   return '';
 }
@@ -64,6 +74,8 @@ function parseRules(text) {
     const applies = target => {
       if (!target.path.startsWith(pathPrefix)) return false;
       if (!host) return true;
+      // An unrelated domain cannot match even with a multi-label suffix.
+      if (wildcard && !target.host.startsWith(host + '.') && !target.host.includes('.' + host + '.')) return false;
       const hostname = wildcard ? (target.stem ??= withoutPublicSuffix(target.host)) : target.host;
       return hostname === host || (!exact && hostname.endsWith('.' + host));
     };
@@ -112,6 +124,7 @@ function isAuthURL(url) {
 }
 
 function cleanURL(input, rules, report) {
+  if (typeof input !== 'string' || (!input.includes('?') && !input.includes('#'))) return input;
   let url;
   try { url = new URL(input); } catch { return input; }
   if (!/^https?:$/.test(url.protocol) || isAuthURL(url)) return input;

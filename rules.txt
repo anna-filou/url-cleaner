@@ -45,7 +45,5 @@ magnific.com:#fromView
 !amazon.*/checkout/
 !ryanair.com
 !change.org
-!netlify.com
-!github.com
 !amadeus.com
 !mail.zoho.eu

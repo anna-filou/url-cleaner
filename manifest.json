@@ -1,32 +1,43 @@
 {
   "manifest_version": 3,
   "name": "URL Cleaner",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Automatically removes tracking parameters from URLs",
   "permissions": [
     "webNavigation",
-    "storage",
-    "tabs",
-    "clipboardWrite"
-  ],
-  "host_permissions": [
-    "<all_urls>"
+    "storage"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "file:///*"
+      ],
+      "js": [
+        "suffixes.js",
+        "cleaner.js",
+        "content.js"
+      ],
       "run_at": "document_start",
-      "all_frames": true
-    }
-  ],
-  "web_accessible_resources": [
+      "all_frames": true,
+      "world": "ISOLATED"
+    },
     {
-      "resources": ["inject.js"],
-      "matches": ["<all_urls>"]
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "file:///*"
+      ],
+      "js": [
+        "inject.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
     }
   ],
   "action": {},
@@ -37,4 +48,3 @@
     "128": "icons/icon128.png"
   }
 }
-

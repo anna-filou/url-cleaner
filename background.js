@@ -27,6 +27,10 @@ function clean(input, source) {
 const pending = new Map();
 async function handleNavigation({ frameId, tabId, url }) {
   if (frameId !== 0 || tabId < 0) return;
+  if (!url.includes('?') && !url.includes('#')) {
+    pending.delete(tabId);
+    return;
+  }
   const navigation = {};
   pending.set(tabId, navigation);
   try {
@@ -56,6 +60,9 @@ chrome.webNavigation.onCommitted.addListener(details => {
 }, filter);
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'logRemoval' && debug) {
+    console.info('URL Cleaner', 'clipboard', request.removal);
+  }
   if (request.action === 'cleanURL') {
     ready.then(() => sendResponse({ cleanedURL: clean(request.url, 'clipboard') }))
       .catch(() => sendResponse({ cleanedURL: request.url }));

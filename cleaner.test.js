@@ -116,3 +116,28 @@ test('paste-ready rules handle Amazon checkout, eBay, Magnific and Freepik', () 
   check('https://www.freepik.com/', '#fromView=abc');
   check(base, '#fromView=abc', '#fromView=abc');
 });
+
+test('skip plain links and defer the worker suffix index until a possible match', () => {
+  const worker = vm.createContext({ URL });
+  for (const file of ['suffixes.js', 'cleaner.js']) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), worker);
+  }
+  const rules = worker.parseRules('amazon.*:?crid\nref');
+  const plain = 'https://www.amazon.co.jp/path';
+  assert.equal(worker.cleanURL(plain, rules), plain);
+  assert.equal(worker.cleanURL(base + '?ref=x', rules), base);
+  assert.equal(vm.runInContext('suffixes', worker), undefined);
+  assert.equal(worker.cleanURL(plain + '?crid=x', rules), plain);
+  assert.equal(vm.runInContext('suffixes instanceof Set', worker), true);
+});
+
+test('example rules clean GitHub and Netlify links while preserving authentication', () => {
+  const rules = parseRules(fs.readFileSync(__dirname + '/rules.txt', 'utf8'));
+  for (const link of ['https://github.com/Locotir/nexo', 'https://www.netlify.com/blog/']) {
+    assert.equal(cleanURL(link + '?utm_source=newsletter&keep=1', rules), link + '?keep=1');
+  }
+  for (const login of [netlify, 'https://github.com/login/oauth/authorize?client_id=demo']) {
+    const link = login + '&utm_source=newsletter';
+    assert.equal(cleanURL(link, rules), link);
+  }
+});
