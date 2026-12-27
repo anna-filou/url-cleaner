@@ -47,11 +47,13 @@ To inspect removals, enable logging in options and apply changes. Open the brows
 
 URL Cleaner uses `webNavigation` to check top-level links and redirects, and `storage` to save your rules and logging preference. Navigating a tab with [tabs.update](https://developer.chrome.com/docs/extensions/reference/api/tabs) does not require the separate `tabs` permission.
 
+**Copy clean link** appears when you right-click an HTTP or HTTPS link in browsers that support [clipboard writes from extension service workers](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Interact_with_the_clipboard) (Chromium 157+). The `contextMenus` permission adds the command. The `clipboardWrite` permission lets the worker copy the destination after applying your rules and exceptions. It copies the original URL if nothing matches. This command works independently of automatic copying.
+
 Automatic copy support uses browser-declared scripts on HTTP and HTTPS pages, including embedded frames with their own copy buttons. Local files are covered only if you enable file access. The browser may still show a broad site-access warning. Browser UI such as the address bar is outside the page.
 
 - When you copy a selection, the extension checks the selected text locally. If cleaning changes it, the selection is copied as plain text. The extension respects copy events already handled by the site.
 - For a site's own copy button, the extension checks outgoing plain text and sends only candidate links to its local service worker. Other clipboard formats, such as HTML and images, pass through unchanged. A rich-text editor may use the original HTML when pasting.
-- The extension never reads the system clipboard. It uses the page's existing write permissions. Link cleaning runs locally. The browser can sync settings across devices.
+- The extension never reads the system clipboard. Automatic copying uses the page's existing write permissions. Link cleaning runs locally. The browser can sync settings across devices.
 
 ## Development
 

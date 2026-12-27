@@ -71,3 +71,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+
+// Chromium 157+ exposes writeText directly to extension service workers.
+// Older browsers keep navigation and automatic copying without a broken menu.
+const COPY_LINK = 'copy-clean-link';
+chrome.runtime.onInstalled.addListener(() => {
+  if (!navigator.clipboard?.writeText) return;
+  chrome.contextMenus.create({
+    id: COPY_LINK,
+    title: 'Copy clean link',
+    contexts: ['link'],
+    targetUrlPatterns: ['http://*/*', 'https://*/*']
+  });
+});
+
+async function copyCleanLink({ menuItemId, linkUrl }) {
+  if (menuItemId !== COPY_LINK || !/^https?:\/\//i.test(linkUrl)) return;
+  try {
+    await ready;
+    await navigator.clipboard.writeText(clean(linkUrl, 'context menu'));
+  } catch {
+    console.warn('URL Cleaner could not copy the link.');
+  }
+}
+chrome.contextMenus.onClicked.addListener(copyCleanLink);

@@ -66,7 +66,8 @@ test('worker handles redirects, storage changes and clipboard requests without l
   const settings = { rules: '?si' };
   const chrome = {
     storage: { sync: { get: async () => settings }, onChanged: event() },
-    runtime: { onMessage: event() }, action: { onClicked: event() },
+    runtime: { onMessage: event(), onInstalled: event() }, contextMenus: { onClicked: event() },
+    action: { onClicked: event() },
     tabs: { update: (id, { url }) => updates.push(url) },
     webNavigation: { onBeforeNavigate: event(), onCommitted: event() }
   };
@@ -140,4 +141,42 @@ test('example rules clean GitHub and Netlify links while preserving authenticati
     const link = login + '&utm_source=newsletter';
     assert.equal(cleanURL(link, rules), link);
   }
+});
+
+test('Copy clean link uses the link target and current rules without navigating', async () => {
+  const menus = [], writes = [];
+  const event = () => ({ addListener(fn) { this.run = fn; } });
+  const settings = { rulesV2: 'utm_*\n!example.org' };
+  const chrome = {
+    storage: { sync: { get: async () => settings }, onChanged: event() },
+    runtime: { onMessage: event(), onInstalled: event() },
+    action: { onClicked: event() },
+    contextMenus: { onClicked: event(), create: item => menus.push(item) },
+    webNavigation: { onBeforeNavigate: event(), onCommitted: event() }
+  };
+  const navigator = {};
+  const context = vm.createContext({ chrome, navigator, URL, importScripts: run });
+  function run(file) { vm.runInContext(fs.readFileSync(file, 'utf8'), context); }
+  run('background.js');
+  chrome.runtime.onInstalled.run();
+  assert.equal(menus.length, 0);
+  navigator.clipboard = { writeText: async text => writes.push(text) };
+  chrome.runtime.onInstalled.run();
+  assert.equal(menus.length, 1);
+  assert.equal(menus[0].title, 'Copy clean link');
+  assert.deepEqual([...menus[0].contexts], ['link']);
+  const click = (linkUrl, menuItemId = menus[0].id) =>
+    chrome.contextMenus.onClicked.run({ menuItemId, linkUrl, pageUrl: 'https://other.example/' });
+  await click(base + '?utm_source=news&id=42#top');
+  await click(base);
+  await click('https://example.org/?utm_medium=email');
+  await click(netlify + '&utm_source=x');
+  await click('mailto:test@example.com');
+  await click(undefined);
+  await click(base, 'other');
+  settings.rulesV2 = '?ref';
+  chrome.storage.onChanged.run({ rulesV2: {} }, 'sync');
+  await click(base + '?ref=demo');
+  assert.deepEqual(writes, [base + '?id=42#top', base, 'https://example.org/?utm_medium=email',
+    netlify + '&utm_source=x', base]);
 });

@@ -2,6 +2,8 @@
 
 URL Cleaner automatically removes tracking parameters when you open or copy links in Chrome and Brave.
 
+On Chromium 157 and later, right-click a web link and choose **Copy clean link** to copy it without opening it. The browser’s own **Copy link address** command stays unchanged.
+
 ![URL Cleaner settings with editable rules on the left and a built-in guide on the right](screenshot.png)
 
 ## Install in Chrome or Chromium-based browsers
