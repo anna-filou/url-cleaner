@@ -1,56 +1,39 @@
 const rulesTextarea = document.getElementById('rulesTextarea');
 const applyBtn = document.getElementById('applyBtn');
 const revertBtn = document.getElementById('revertBtn');
+const debug = document.getElementById('debug');
+const feedback = document.getElementById('feedback');
 
-let originalRules = '';
-
-// Load rules from storage
-function loadRules() {
-  chrome.storage.sync.get(['rules'], (result) => {
-    if (result.rules) {
-      rulesTextarea.value = result.rules;
-      originalRules = result.rules;
-    } else {
-      // Storage is empty - background.js will set defaults on first install
-      // For now, show empty and let background.js populate it
-      rulesTextarea.value = '';
-      originalRules = '';
+async function loadRules() {
+  applyBtn.disabled = true;
+  try {
+    const settings = await chrome.storage.sync.get(['rules', 'rulesV2', 'debug']);
+    rulesTextarea.value = readRules(settings);
+    debug.checked = settings.debug === true;
+    if (settings.rulesV2 === undefined && typeof settings.rules === 'string') {
+      feedback.textContent = 'Rules updated. Old ~ suffixes were removed. All rules now remove individual matches unless you add ~ again.';
     }
-  });
+    applyBtn.disabled = false;
+  } catch {
+    feedback.textContent = 'Could not load rules. Reload this page to retry.';
+  }
 }
 
-// Save rules to storage
-function saveRules(rules) {
-  chrome.storage.sync.set({ rules: rules }, () => {
-    if (chrome.runtime.lastError) {
-      console.error('Error saving rules:', chrome.runtime.lastError);
-    } else {
-      originalRules = rules;
-    }
-  });
-}
-
-// Apply changes
-applyBtn.addEventListener('click', () => {
-  const rules = rulesTextarea.value;
-  saveRules(rules);
-  // Show feedback (could be enhanced later)
-  applyBtn.textContent = 'Applied!';
-  setTimeout(() => {
-    applyBtn.textContent = 'Apply changes';
-  }, 1000);
+applyBtn.addEventListener('click', async () => {
+  applyBtn.disabled = true;
+  try {
+    await chrome.storage.sync.set({ rulesV2: rulesTextarea.value, debug: debug.checked });
+    feedback.textContent = 'Changes applied.';
+  } catch (error) {
+    feedback.textContent = 'Could not save changes. ' + error.message;
+  } finally {
+    applyBtn.disabled = false;
+  }
 });
 
-// Reset to default - get defaults from background script
 revertBtn.addEventListener('click', () => {
-  chrome.runtime.sendMessage({ action: 'getDefaultParams' }, (response) => {
-    if (response && response.defaultParams) {
-      const defaultRules = response.defaultParams.join('\n');
-      rulesTextarea.value = defaultRules;
-    }
-  });
+  rulesTextarea.value = DEFAULT_PARAMS.join('\n');
+  feedback.textContent = 'Apply changes to save the default rules.';
 });
 
-// Load rules on page load
 loadRules();
-

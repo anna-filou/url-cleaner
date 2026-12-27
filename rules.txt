@@ -1,0 +1,51 @@
+// Global tracking
+utm_*
+origin
+ref
+cmpid
+?openai*
+
+// Advertising
+gclid
+fbclid
+dclid
+msclkid
+twclid
+yclid
+
+// Amazon
+amazon.*:?__mk*
+amazon.*:?crid
+amazon.*:?pd_rd_*
+amazon.*:?dchild
+amazon.*:?dib
+amazon.*:?smid
+amazon.*:?th
+
+// Alibaba, Taobao and AliExpress
+alibaba.com:?spm
+taobao.com:?spm
+aliexpress.com:?spm
+aliexpress.com:?businessType
+aliexpress.com:?shareId
+
+// YouTube and LinkedIn
+youtube.com:?si
+linkedin.com:?highlightedUpdateType
+
+// eBay
+ebay.*:?_trksid
+ebay.*:?_skw
+
+// Freepik and Magnific
+freepik.com:#fromView
+magnific.com:#fromView
+
+// Exceptions
+!amazon.*/checkout/
+!ryanair.com
+!change.org
+!netlify.com
+!github.com
+!amadeus.com
+!mail.zoho.eu

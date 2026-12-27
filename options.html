@@ -15,6 +15,8 @@
       <div class="rules-section">
         <h2>Rules</h2>
         <textarea id="rulesTextarea" placeholder="Add your rules here..." spellcheck="false"></textarea>
+        <label><input type="checkbox" id="debug"> Log removals in the extension service worker console</label>
+        <p id="feedback" role="status"></p>
         <div class="buttons">
           <button id="applyBtn">Apply changes</button>
           <button id="revertBtn">Reset to default</button>
@@ -24,22 +26,27 @@
       <div class="instructions-section">
         <h2>How to write rules</h2>
         <div class="instructions">
-          <p>One rule per line. By default, matching parameters and everything after them are removed. Add <code>~</code> to remove only that single parameter.</p>
-          <p><strong>Prefixes:</strong> Use <code>?</code>, <code>&amp;</code>, or <code>#</code> to match specific types. Omit the prefix to match all three (<code>?param</code>, <code>&amp;param</code>, <code>#param</code>).</p>
+          <p>Write one rule per line. Names match exactly, ignoring case. Use <code>*</code> as a wildcard.</p>
           <ul>
-            <li><code>param</code> or <code>param~</code> - Global rule (all sites)</li>
-            <li><code>domain.com:param</code> or <code>domain.com:param~</code> - Domain-specific rule</li>
-            <li><code>!param</code> - Never remove from any domain</li>
-            <li><code>!domain.com:param</code> - Never remove from this domain</li>
-            <li><code>!domain.com</code> - Whitelist domain (never clean)</li>
-            <li><code>param*</code> - Wildcard matching (e.g., <code>utm_source*</code> matches <code>utm_source_extra</code>)</li>
+            <li><code>utm_source</code> removes every occurrence of that name.</li>
+            <li><code>utm_*</code> removes names starting with <code>utm_</code>.</li>
+            <li><code>ref~</code> removes <code>ref</code> and everything after it in the same query or fragment, except protected fields.</li>
+            <li><code>?si</code> and <code>&amp;si</code> both match <code>si</code> anywhere in the query. Use <code>#si</code> for fragments. No prefix checks both.</li>
+            <li><code>youtube.com:?si</code> limits a rule to a domain and its subdomains.</li>
+            <li><code>amazon.*:?crid</code> matches Amazon domains such as <code>amazon.de</code> and <code>amazon.co.jp</code>, including subdomains. Use <code>.*</code> only at the end of the domain. It also works in exceptions like <code>!amazon.*/checkout/</code>.</li>
+            <li><code>!netlify.com</code> skips the domain and all subdomains. <code>!=netlify.com</code> skips only the exact host, excluding even <code>www</code>.</li>
+            <li><code>!amazon.de/checkout/</code> skips paths starting with <code>/checkout/</code> on that domain and its subdomains.</li>
+            <li><code>!ref</code> protects a name everywhere. <code>!youtu.be:?si</code> protects it on one domain and its subdomains.</li>
           </ul>
-          <p>Everything after <code>//</code> on a line is treated as a comment and ignored.</p>
+          <p>Start a comment with <code>//</code> on its own line or after a space.</p>
+          <p><strong>Login protection.</strong> When you open or copy a link, URL Cleaner leaves recognized login and OAuth URLs completely unchanged, including everything after <code>#</code>.</p>
+          <p>The optional log shows matched rules and removed names, without parameter values.</p>
         </div>
       </div>
     </div>
   </div>
 
+  <script src="cleaner.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
